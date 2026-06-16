@@ -1,0 +1,2 @@
+# Este archivo existe para que Git incluya la carpeta uploads/ en el repo.
+# Los archivos reales de upload son ignorados por .gitignore.

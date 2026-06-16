@@ -1,0 +1,25 @@
+# Archivos temporales de uploads (no subir PDFs ni JSONs al repo)
+uploads/*.pdf
+uploads/*.json
+uploads/*.xlsx
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Entornos virtuales
+venv/
+.env/
+env/
+
+# Windows
+*.bat
+Thumbs.db
+Desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp

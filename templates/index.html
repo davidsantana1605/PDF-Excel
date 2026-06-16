@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF → Excel Converter</title>
+  <meta name="description" content="Convierte tablas de precios de PDF a Excel automáticamente.">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- ═══ NAVBAR ═══════════════════════════════════════════════════════════ -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <span class="icon">📄</span>
+    PDF → Excel
+  </div>
+  <span class="navbar-badge">Automatización</span>
+  <div class="navbar-spacer"></div>
+  <span class="navbar-version" id="versionLabel">v2.0 · Jun 2025</span>
+  <button class="theme-toggle" id="themeToggle" title="Cambiar tema" aria-label="Cambiar tema claro/oscuro">🌙</button>
+</nav>
+
+<!-- ═══ LAYOUT ════════════════════════════════════════════════════════════ -->
+<div class="container">
+  <div class="layout">
+
+    <!-- ── LEFT: Pasos ──────────────────────────────────────────────────── -->
+    <div>
+      <div class="card">
+        <div class="card-title">Configuración</div>
+        <div class="steps">
+
+          <!-- PASO 1: Cargar PDF -->
+          <div class="step">
+            <div class="step-num active pulse" id="s1num">1</div>
+            <div class="step-body">
+              <div class="step-label" id="s1label">Cargar PDF</div>
+              <input type="file" id="fileInput" accept=".pdf">
+              <label for="fileInput" class="dropzone-label" id="dropLabel">
+                <div class="dropzone" id="dropBox">
+                  <div class="dropzone-icon">📂</div>
+                  <div class="dropzone-text">Arrastrá el PDF aquí o</div>
+                  <span class="dropzone-btn">📁 Seleccionar</span>
+                </div>
+              </label>
+              <div id="filePill" style="display:none" class="file-pill">
+                <div class="file-pill-dot"></div>
+                <div>
+                  <div class="file-pill-name" id="fileName"></div>
+                  <div class="file-pill-pages" id="filePages"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <hr>
+
+          <!-- PASO 2: Calibrar -->
+          <div class="step">
+            <div class="step-num" id="s2num">2</div>
+            <div class="step-body">
+              <div class="step-label muted" id="s2label">Calibrar márgenes</div>
+              <button class="btn btn-ghost btn-block mt-8" id="calBtn" onclick="openCalibrator()" disabled>
+                🎛️ Abrir calibrador de columnas
+              </button>
+              <p class="hint">Ajustá el divisor izquierda/derecha del PDF</p>
+            </div>
+          </div>
+
+          <hr>
+
+          <!-- PASO 3: Analizar -->
+          <div class="step">
+            <div class="step-num" id="s3num">3</div>
+            <div class="step-body">
+              <div class="step-label muted" id="s3label">Analizar PDF</div>
+              <div class="row mt-8">
+                <label for="pageInput" style="font-size:.78rem;color:var(--text3)">Página:</label>
+                <input type="number" id="pageInput" value="1" min="1" max="999" style="width:70px">
+                <button class="btn btn-outline btn-sm" id="allPagesBtn" onclick="toggleAllPages()">Todas</button>
+              </div>
+              <p class="hint" id="pageHint">Dejá en blanco para procesar todo el PDF</p>
+              <button class="btn btn-primary btn-block mt-8" id="analyzeBtn" onclick="analyze()" disabled>
+                <span id="analyzeBtnContent">🔍 Analizar</span>
+              </button>
+              <div class="progress-wrap" id="progressWrap" style="display:none">
+                <div class="progress-bar" id="progressBar"></div>
+              </div>
+              <div class="timer" id="timerDisplay" style="display:none">
+                ⏱ Tiempo restante: <span id="timerVal">calculando…</span>
+              </div>
+              <div class="log-panel" id="logPanel"></div>
+            </div>
+          </div>
+
+          <hr>
+
+          <!-- PASO 4: Descargar -->
+          <div class="step">
+            <div class="step-num" id="s4num">4</div>
+            <div class="step-body">
+              <div class="step-label muted" id="s4label">Descargar Excel</div>
+              <button class="btn btn-success btn-block mt-8" id="downloadBtn" onclick="downloadExcel()" disabled>
+                ⬇️ Descargar .xlsx
+              </button>
+              <p class="hint">Precios escritos como números reales</p>
+            </div>
+          </div>
+
+        </div><!-- /steps -->
+      </div><!-- /card -->
+    </div><!-- /left -->
+
+    <!-- ── RIGHT: Preview ───────────────────────────────────────────────── -->
+    <div class="card" style="padding:20px">
+      <div class="preview-header">
+        <div class="card-title" style="margin:0">Preview de datos</div>
+        <div class="stats" id="statsRow" style="display:none">
+          <div class="stat">Total <span id="statTotal">0</span></div>
+          <div class="stat">Precios <span id="statPrices">0</span></div>
+          <div class="stat">Secciones <span id="statSections">0</span></div>
+        </div>
+      </div>
+
+      <div class="filter-bar" id="filterBar" style="display:none">
+        <button class="filter-btn active" onclick="setFilter('all',this)">Todos</button>
+        <button class="filter-btn" onclick="setFilter('price',this)">💰 Con precios</button>
+        <button class="filter-btn" onclick="setFilter('section',this)">📑 Secciones</button>
+        <button class="filter-btn" onclick="setFilter('other',this)">📄 Otros</button>
+      </div>
+
+      <div id="previewArea">
+        <div class="empty-state">
+          <div class="empty-icon">📊</div>
+          <div class="empty-text">Cargá un PDF y hacé clic en <strong>Analizar</strong><br>para ver los datos extraídos aquí.</div>
+        </div>
+      </div>
+    </div><!-- /right card -->
+
+  </div><!-- /layout -->
+</div><!-- /container -->
+
+<!-- ═══ CALIBRATOR MODAL ══════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="calModal" role="dialog" aria-modal="true" aria-labelledby="calTitle">
+  <div class="modal" style="max-width:800px;height:92vh;">
+    <div class="modal-header">
+      <span class="modal-title" id="calTitle">🎛️ Calibrador de columnas</span>
+      <button class="modal-close" onclick="closeCalibrator()" aria-label="Cerrar">✕</button>
+    </div>
+
+    <!-- Info bar -->
+    <div id="calInfoBar" style="padding:6px 22px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:.78rem;display:flex;align-items:center;gap:16px;flex-shrink:0;">
+      <span style="color:var(--accent2);font-weight:700" id="calPctLabel">Global: 47.0%</span>
+      <span style="color:var(--text3)" id="calOverrideCount">Sin overrides por página</span>
+      <span style="color:var(--text3)">|</span>
+      <span style="color:var(--text3)">Arrastrá la línea roja · <strong style="color:#3b82f6">Azul</strong> = override por página · Clic-der para quitar</span>
+    </div>
+
+    <!-- Controls -->
+    <div style="padding:10px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex-shrink:0;">
+      <button class="btn btn-ghost btn-sm" id="calModeBtn" onclick="calToggleMode()">Modo: Global</button>
+      <button class="btn btn-ghost btn-sm" onclick="calClearOverrides()">Limpiar overrides</button>
+      <span style="color:var(--text3);font-size:.75rem" id="calModeHint">Arrastrá para ajustar todas las páginas</span>
+      <div style="flex:1"></div>
+      <span style="font-size:.75rem;color:var(--text3)" id="calLoadStatus">Cargando páginas...</span>
+    </div>
+
+    <!-- Scrollable canvas -->
+    <div class="modal-body" style="padding:0;overflow:auto;" id="calScrollArea">
+      <canvas id="calCanvas" style="display:block;cursor:ew-resize;"></canvas>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeCalibrator()">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveCalibration()">✓ Guardar márgenes</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ TOAST ═════════════════════════════════════════════════════════════ -->
+<div id="toast" role="alert" aria-live="polite"></div>
+
+<!-- ═══ SCRIPTS ═══════════════════════════════════════════════════════════ -->
+<script>
+/* ────────────────────────────────────────────────────────────────
+   ESTADO GLOBAL
+──────────────────────────────────────────────────────────────── */
+let allRows     = [];
+let curFilter   = 'all';
+let allPages    = false;
+let totalPdfPgs = 0;
+
+/* ────────────────────────────────────────────────────────────────
+   TEMA CLARO / OSCURO
+──────────────────────────────────────────────────────────────── */
+const root = document.documentElement;
+const themeBtn = document.getElementById('themeToggle');
+
+function applyTheme(theme) {
+  root.setAttribute('data-theme', theme);
+  themeBtn.textContent = theme === 'dark' ? '🌙' : '☀️';
+  localStorage.setItem('theme', theme);
+}
+
+themeBtn.addEventListener('click', () => {
+  applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+});
+
+// Inicializar tema desde localStorage o preferencia del sistema
+(function initTheme() {
+  const saved = localStorage.getItem('theme');
+  if (saved) { applyTheme(saved); return; }
+  applyTheme(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+})();
+
+/* ────────────────────────────────────────────────────────────────
+   TOAST
+──────────────────────────────────────────────────────────────── */
+let toastTimer;
+function toast(msg, type='info', duration=3500) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.className = '', duration);
+}
+
+/* ────────────────────────────────────────────────────────────────
+   UPLOAD — DRAG & DROP
+──────────────────────────────────────────────────────────────── */
+const fileInput = document.getElementById('fileInput');
+const dropBox   = document.getElementById('dropBox');
+const dropLabel = document.getElementById('dropLabel');
+
+fileInput.addEventListener('change', () => {
+  if (fileInput.files?.[0]) handleFile(fileInput.files[0]);
+});
+
+dropLabel.addEventListener('dragover', e => { e.preventDefault(); dropBox.classList.add('over'); });
+dropLabel.addEventListener('dragleave', () => dropBox.classList.remove('over'));
+dropLabel.addEventListener('drop', e => {
+  e.preventDefault();
+  dropBox.classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+
+async function handleFile(file) {
+  if (!file.name.toLowerCase().endsWith('.pdf')) {
+    toast('Solo se aceptan archivos PDF', 'error'); return;
+  }
+  const fd = new FormData();
+  fd.append('pdf', file);
+  try {
+    const r    = await fetch('/upload', { method: 'POST', body: fd });
+    const data = await r.json();
+    if (data.error) { toast(data.error, 'error'); return; }
+
+    totalPdfPgs = data.pages;
+    document.getElementById('fileName').textContent  = data.filename;
+    document.getElementById('filePages').textContent =
+      data.pages === '?' ? 'páginas desconocidas' : `${data.pages} páginas`;
+    document.getElementById('filePill').style.display = 'flex';
+
+    if (typeof data.pages === 'number') {
+      document.getElementById('pageInput').max = data.pages;
+    }
+
+    setStep(1, 'done');
+    setStep(2, 'active');
+    setStep(3, 'active');
+    document.getElementById('calBtn').disabled     = false;
+    document.getElementById('analyzeBtn').disabled = false;
+    toast('PDF cargado ✓', 'success');
+  } catch(e) {
+    toast('Error al cargar: ' + e.message, 'error');
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────
+   PASO STATE HELPER
+──────────────────────────────────────────────────────────────── */
+function setStep(n, state) {
+  const num   = document.getElementById(`s${n}num`);
+  const label = document.getElementById(`s${n}label`);
+  num.className = 'step-num';
+  if (state === 'done') {
+    num.classList.add('done');
+    num.textContent = '✓';
+    if (label) label.classList.remove('muted');
+  } else if (state === 'active') {
+    num.classList.add('active');
+    if (label) label.classList.remove('muted');
+  } else {
+    num.textContent = n;
+    if (label) label.classList.add('muted');
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────
+   PAGE TOGGLE
+──────────────────────────────────────────────────────────────── */
+function toggleAllPages() {
+  allPages = !allPages;
+  const btn = document.getElementById('allPagesBtn');
+  const inp = document.getElementById('pageInput');
+  const hint = document.getElementById('pageHint');
+  if (allPages) {
+    btn.style.cssText = 'background:var(--accent);color:white;border-color:var(--accent)';
+    inp.disabled = true; inp.style.opacity = '.4';
+    hint.textContent = 'Se procesarán todas las páginas';
+  } else {
+    btn.style.cssText = '';
+    inp.disabled = false; inp.style.opacity = '1';
+    hint.textContent = 'Dejá en blanco para procesar todo el PDF';
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────
+   ANALYZE  (SSE streaming)
+──────────────────────────────────────────────────────────────── */
+function fmtTime(sec) {
+  if (sec < 5)  return 'menos de 5 s';
+  if (sec < 60) return `${Math.round(sec)} s`;
+  const m = Math.floor(sec/60), s = Math.round(sec%60);
+  return s > 0 ? `${m} min ${s} s` : `${m} min`;
+}
+
+function analyze() {
+  const btn = document.getElementById('analyzeBtn');
+  const log = document.getElementById('logPanel');
+
+  btn.disabled = true;
+  document.getElementById('analyzeBtnContent').innerHTML = '<div class="spinner"></div> Analizando…';
+  log.style.display = 'block';
+  log.innerHTML = '';
+
+  document.getElementById('progressWrap').style.display = 'block';
+  document.getElementById('progressBar').style.width    = '0%';
+  document.getElementById('timerDisplay').style.display = 'block';
+
+  const page = allPages ? '' : `&page=${document.getElementById('pageInput').value}`;
+  const es   = new EventSource(`/analyze_stream?${page}`);
+  let nTotal  = 0;
+
+  es.addEventListener('log', e => {
+    const d = JSON.parse(e.data);
+    const line = document.createElement('div');
+    line.className = 'log-line';
+    line.textContent = d.msg;
+    if (d.msg.startsWith('✓') || d.msg.includes('Listo')) line.classList.add('ok');
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+  });
+
+  es.addEventListener('total', e => {
+    nTotal = JSON.parse(e.data).total_pages;
+  });
+
+  es.addEventListener('progress', e => {
+    const d = JSON.parse(e.data);
+    const pct = Math.round(d.current / d.total * 100);
+    document.getElementById('progressBar').style.width = pct + '%';
+    if (d.current > 1 && d.elapsed_sec > 0) {
+      const rate = d.elapsed_sec / d.current;
+      const rem  = (d.total - d.current) * rate;
+      document.getElementById('timerVal').textContent = fmtTime(rem);
+    }
+  });
+
+  es.addEventListener('done', e => {
+    es.close();
+    const d = JSON.parse(e.data);
+    allRows = d.rows;
+    renderTable(allRows);
+    document.getElementById('statTotal').textContent    = d.total;
+    document.getElementById('statPrices').textContent   = d.prices;
+    document.getElementById('statSections').textContent = d.sections;
+    document.getElementById('statsRow').style.display   = 'flex';
+    document.getElementById('filterBar').style.display  = 'flex';
+    document.getElementById('progressBar').style.width  = '100%';
+    document.getElementById('timerDisplay').style.display = 'none';
+    setStep(3, 'done');
+    setStep(4, 'active');
+    document.getElementById('downloadBtn').disabled = false;
+    btn.disabled = false;
+    document.getElementById('analyzeBtnContent').textContent = '🔍 Analizar';
+    toast(`✓ ${d.total} líneas extraídas`, 'success');
+  });
+
+  es.addEventListener('error', e => {
+    try {
+      const d = JSON.parse(e.data);
+      toast('Error: ' + d.msg, 'error');
+    } catch(_) {}
+    es.close();
+    btn.disabled = false;
+    document.getElementById('analyzeBtnContent').textContent = '🔍 Analizar';
+  });
+
+  es.onerror = () => {
+    es.close();
+    btn.disabled = false;
+    document.getElementById('analyzeBtnContent').textContent = '🔍 Analizar';
+  };
+}
+
+/* ────────────────────────────────────────────────────────────────
+   PREVIEW TABLE
+──────────────────────────────────────────────────────────────── */
+function setFilter(f, el) {
+  curFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderTable(allRows);
+}
+
+function renderTable(rows) {
+  const area = document.getElementById('previewArea');
+  const filtered = curFilter === 'all' ? rows : rows.filter(r => r.type === curFilter);
+
+  if (!filtered.length) {
+    area.innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-text">Sin resultados para este filtro</div></div>`;
+    return;
+  }
+
+  const tagMap = { price:'tag-price', section:'tag-section', other:'tag-other', empty:'tag-other' };
+  const labelMap = { price:'precio', section:'sección', other:'otro', empty:'-' };
+
+  let html = `<div class="table-wrap"><table>
+    <thead><tr>
+      <th class="col-n">#</th>
+      <th>Tipo</th>
+      <th>Descripción / Texto</th>
+      <th>Precios</th>
+    </tr></thead><tbody>`;
+
+  filtered.forEach((r, i) => {
+    const bold  = r.bold ? 'col-bold' : '';
+    const desc  = escHtml(r.label || r.raw || '');
+    const prices = r.prices?.length
+      ? r.prices.map(p => p.toFixed(2)).join('  ')
+      : '';
+    html += `<tr>
+      <td class="col-n">${i+1}</td>
+      <td><span class="tag ${tagMap[r.type]||'tag-other'}">${labelMap[r.type]||r.type}</span></td>
+      <td class="col-desc ${bold}" title="${desc}">${desc}</td>
+      <td class="col-prices">${prices}</td>
+    </tr>`;
+  });
+
+  html += '</tbody></table></div>';
+  area.innerHTML = html;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ────────────────────────────────────────────────────────────────
+   DOWNLOAD EXCEL
+──────────────────────────────────────────────────────────────── */
+async function downloadExcel() {
+  const btn = document.getElementById('downloadBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Generando…';
+  try {
+    const r = await fetch('/generate', { method:'POST',
+      headers:{'Content-Type':'application/json'}, body:'{}' });
+    if (!r.ok) {
+      const d = await r.json();
+      toast('Error: ' + d.error, 'error'); return;
+    }
+    const blob = await r.blob();
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href = url; a.download = 'precios_exportados.xlsx';
+    a.click(); URL.revokeObjectURL(url);
+    toast('Excel descargado ✓', 'success');
+  } catch(e) {
+    toast('Error al descargar: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '⬇️ Descargar .xlsx';
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   CALIBRADOR VISUAL — igual a la app de escritorio
+   Todas las páginas apiladas, línea global roja arrastrable,
+   overrides por página en azul, clic-der para quitar override.
+════════════════════════════════════════════════════════════════ */
+
+const CAL_GUTTER = 0.03;   // 3% semi-ancho del gutter
+const PAGE_GAP   = 10;     // px entre páginas en canvas
+const CAL_ZOOM   = 1.4;
+
+let calGlobal      = 0.47;  // divisor global (fracción 0-1)
+let calOverrides   = {};    // { pageIdx: fracción }
+let calMode        = 'global'; // 'global' | 'page'
+let calPageTops    = [];    // y-offset de cada página en canvas
+let calPageHeights = [];    // altura de cada página
+let calCanvasW     = 720;   // ancho canvas
+let calTotalH      = 0;
+let calDragging    = false;
+let calDragPage    = null;
+let _calSSE        = null;  // no usado aquí pero evita colisión de nombre
+
+function openCalibrator() {
+  // Reset state
+  calPageTops    = [];
+  calPageHeights = [];
+  calTotalH      = 0;
+  calDragging    = false;
+  calDragPage    = null;
+
+  document.getElementById('calModal').classList.add('open');
+  document.getElementById('calLoadStatus').textContent = 'Cargando páginas...';
+  document.getElementById('calModeBtn').textContent = 'Modo: Global';
+  document.getElementById('calModeBtn').style.cssText = '';
+  calMode = 'global';
+  document.getElementById('calModeHint').textContent = 'Arrastrá para ajustar todas las páginas';
+
+  // Cargar márgenes guardados
+  fetch('/get_margins').then(r => r.json()).then(m => {
+    calGlobal    = m.global.left;
+    calOverrides = {};
+    Object.entries(m.pages || {}).forEach(([pg, v]) => {
+      calOverrides[parseInt(pg)] = v.left;
+    });
+    calUpdateInfoBar();
+    // Cargar imágenes de todas las páginas
+    fetch('/page_count').then(r => r.json()).then(d => {
+      calLoadAllPages(d.count);
+    });
+  });
+}
+
+function closeCalibrator() {
+  document.getElementById('calModal').classList.remove('open');
+}
+
+// ── Carga todas las páginas secuencialmente ───────────────────────────────
+async function calLoadAllPages(total) {
+  const canvas = document.getElementById('calCanvas');
+  const scroll = document.getElementById('calScrollArea');
+
+  // Calcular ancho del canvas = ancho del scroll area
+  await new Promise(r => setTimeout(r, 50));
+  calCanvasW = scroll.clientWidth || 700;
+  canvas.width  = calCanvasW;
+  canvas.height = 200; // provisional
+  canvas.style.width = calCanvasW + 'px';
+
+  let yOff  = 0;
+  let pages = [];
+
+  for (let i = 0; i < total; i++) {
+    document.getElementById('calLoadStatus').textContent =
+      `Cargando ${i+1}/${total}...`;
+    try {
+      const resp = await fetch(`/page_image?page=${i}&zoom=${CAL_ZOOM}`);
+      const d    = await resp.json();
+      if (d.error) { console.error('page_image error:', d.error); continue; }
+
+      // Escalar al ancho del canvas
+      const scale  = calCanvasW / d.width;
+      const dispW  = Math.round(d.width  * scale);
+      const dispH  = Math.round(d.height * scale);
+
+      pages.push({ img: d.image, dispW, dispH, yOff, idx: i });
+      calPageTops.push(yOff);
+      calPageHeights.push(dispH);
+      yOff += dispH + PAGE_GAP;
+    } catch(e) {
+      console.error('Error cargando página', i, e);
+    }
+  }
+
+  calTotalH      = yOff;
+  canvas.height  = calTotalH;
+  canvas.style.height = calTotalH + 'px';
+
+  // Dibujar todas las páginas
+  const ctx = canvas.getContext('2d');
+  for (const p of pages) {
+    const img = new Image();
+    await new Promise(res => {
+      img.onload = res;
+      img.src = 'data:image/png;base64,' + p.img;
+    });
+    ctx.drawImage(img, 0, p.yOff, p.dispW, p.dispH);
+    // Etiqueta página
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.fillRect(0, p.yOff, 64, 18);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px Inter,sans-serif';
+    ctx.fillText(`Pág ${p.idx+1}/${total}`, 4, p.yOff + 13);
+  }
+
+  document.getElementById('calLoadStatus').textContent =
+    `${total} página(s) cargadas. Arrastrá la línea roja.`;
+
+  calDrawLines();
+}
+
+// ── Dibujar líneas sobre el canvas ───────────────────────────────────────
+function calDrawLines() {
+  const canvas = document.getElementById('calCanvas');
+  if (!canvas || calTotalH === 0) return;
+
+  // Re-pintar páginas sería caro — usamos un overlay canvas
+  // En su lugar, re-dibujamos desde una imagen guardada del fondo.
+  // Solución simple: usamos un <canvas> de overlay por encima del principal.
+  let overlay = document.getElementById('calOverlay');
+  if (!overlay) {
+    overlay = document.createElement('canvas');
+    overlay.id = 'calOverlay';
+    overlay.style.cssText = `position:absolute;top:0;left:0;pointer-events:none;`;
+    document.getElementById('calScrollArea').style.position = 'relative';
+    document.getElementById('calScrollArea').appendChild(overlay);
+  }
+  overlay.width  = calCanvasW;
+  overlay.height = calTotalH;
+  overlay.style.width  = calCanvasW + 'px';
+  overlay.style.height = calTotalH + 'px';
+
+  const ctx = overlay.getContext('2d');
+  ctx.clearRect(0, 0, calCanvasW, calTotalH);
+
+  const gPx = Math.max(3, calCanvasW * CAL_GUTTER);
+
+  // ── Línea global (roja punteada) ─────────────────────────────────────
+  const gx = calGlobal * calCanvasW;
+  ctx.fillStyle = 'rgba(108,99,255,.15)';
+  ctx.fillRect(gx - gPx, 0, gPx*2, calTotalH);
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth   = 2;
+  ctx.setLineDash([8, 4]);
+  ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, calTotalH); ctx.stroke();
+  ctx.setLineDash([]);
+  // Badge global
+  ctx.fillStyle = 'rgba(15,17,23,.85)';
+  ctx.fillRect(gx + gPx, 4, 90, 20);
+  ctx.strokeStyle = '#ef4444';
+  ctx.strokeRect(gx + gPx, 4, 90, 20);
+  ctx.fillStyle = '#ef4444';
+  ctx.font = 'bold 11px Inter,sans-serif';
+  ctx.fillText(`Global ${(calGlobal*100).toFixed(1)}%`, gx + gPx + 4, 18);
+
+  // ── Líneas por página (azul sólido) ──────────────────────────────────
+  for (const [pidx, pct] of Object.entries(calOverrides)) {
+    const pi = parseInt(pidx);
+    if (pi >= calPageTops.length) continue;
+    const top  = calPageTops[pi];
+    const ph   = calPageHeights[pi];
+    const ox   = pct * calCanvasW;
+
+    ctx.fillStyle = 'rgba(59,130,246,.18)';
+    ctx.fillRect(ox - gPx, top, gPx*2, ph);
+    ctx.strokeStyle = '#3b82f6';
+    ctx.lineWidth   = 2;
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(ox, top); ctx.lineTo(ox, top+ph); ctx.stroke();
+    // Badge override
+    ctx.fillStyle = 'rgba(30,58,95,.90)';
+    ctx.fillRect(ox + gPx, top+22, 120, 18);
+    ctx.strokeStyle = '#3b82f6';
+    ctx.strokeRect(ox + gPx, top+22, 120, 18);
+    ctx.fillStyle = '#93c5fd';
+    ctx.font = '10px Inter,sans-serif';
+    ctx.fillText(`Pág ${pi+1}: ${(pct*100).toFixed(1)}%  [clic-der=quitar]`, ox + gPx + 3, top+34);
+  }
+
+  calUpdateInfoBar();
+}
+
+function calUpdateInfoBar() {
+  const n = Object.keys(calOverrides).length;
+  document.getElementById('calPctLabel').textContent =
+    `Global: ${(calGlobal*100).toFixed(1)}%  (izq ≤${((calGlobal-CAL_GUTTER)*100).toFixed(1)}% | der ≥${((calGlobal+CAL_GUTTER)*100).toFixed(1)}%)`;
+  document.getElementById('calOverrideCount').textContent =
+    n === 0 ? 'Sin overrides por página' : `${n} override${n>1?'s':''} por página`;
+}
+
+// ── Modo global / por página ──────────────────────────────────────────────
+function calToggleMode() {
+  const btn  = document.getElementById('calModeBtn');
+  const hint = document.getElementById('calModeHint');
+  if (calMode === 'global') {
+    calMode = 'page';
+    btn.textContent = 'Modo: Por Página';
+    btn.style.cssText = 'background:#1d4ed8;color:white;border-color:#1d4ed8';
+    hint.textContent = 'Arrastrá dentro de una página para ajustarla individualmente · Clic-der para quitar';
+  } else {
+    calMode = 'global';
+    btn.textContent = 'Modo: Global';
+    btn.style.cssText = '';
+    hint.textContent = 'Arrastrá para ajustar todas las páginas';
+  }
+}
+
+function calClearOverrides() {
+  calOverrides = {};
+  calDrawLines();
+  toast('Overrides borrados', 'info');
+}
+
+// ── Utilidad: página en Y ─────────────────────────────────────────────────
+function calPageAt(canvasY) {
+  for (let i = 0; i < calPageTops.length; i++) {
+    if (canvasY >= calPageTops[i] && canvasY < calPageTops[i] + calPageHeights[i])
+      return i;
+  }
+  return null;
+}
+
+// ── Eventos de arrastre ───────────────────────────────────────────────────
+(function attachCalEvents() {
+  const scroll = document.getElementById('calScrollArea');
+
+  function canvasX(e) {
+    const rect = document.getElementById('calCanvas').getBoundingClientRect();
+    return (e.clientX - rect.left);
+  }
+  function canvasY(e) {
+    // getBoundingClientRect().top YA refleja el scroll (sube cuando scrolleas).
+    // NO hay que sumar scrollTop otra vez — eso duplicaría el offset.
+    const rect = document.getElementById('calCanvas').getBoundingClientRect();
+    return (e.clientY - rect.top);
+  }
+
+  scroll.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    calDragging = true;
+    if (calMode === 'page') {
+      calDragPage = calPageAt(canvasY(e));
+    }
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (!calDragging || calTotalH === 0) return;
+    const pct = Math.max(0.05, Math.min(0.95, canvasX(e) / calCanvasW));
+    if (calMode === 'page' && calDragPage !== null) {
+      calOverrides[calDragPage] = parseFloat(pct.toFixed(3));
+    } else {
+      calGlobal = parseFloat(pct.toFixed(3));
+    }
+    calDrawLines();
+  });
+
+  window.addEventListener('mouseup', () => {
+    calDragging = false;
+    calDragPage = null;
+  });
+
+  scroll.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    if (calTotalH === 0) return;
+    const pi = calPageAt(canvasY(e));
+    if (pi !== null && calOverrides.hasOwnProperty(pi)) {
+      delete calOverrides[pi];
+      calDrawLines();
+      toast(`Override pág. ${pi+1} quitado`, 'info');
+    }
+  });
+})();
+
+// ── Guardar ───────────────────────────────────────────────────────────────
+async function saveCalibration() {
+  const g = CAL_GUTTER;
+  await fetch('/calibrate', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ global: { left: calGlobal - g, right: calGlobal + g } })
+  });
+  for (const [pg, pct] of Object.entries(calOverrides)) {
+    await fetch('/calibrate', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        page: parseInt(pg),
+        page_margins: { left: pct - g, right: pct + g }
+      })
+    });
+  }
+  closeCalibrator();
+  toast('Márgenes guardados ✓', 'success');
+}
+
+// Cerrar modal con Escape
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeCalibrator();
+});
+</script>
+
+</body>
+</html>
