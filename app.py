@@ -208,12 +208,26 @@ def build_excel(lines):
             except ValueError: pass
         return desc, prices
 
-    excel_row = 2
+    excel_row    = 2
+    prev_is_title = False
+
     for line in lines:
         is_bold = line.startswith(_BOLD)
-        clean   = line.lstrip(_BOLD)
-        if (is_bold or is_section_title(clean)) and excel_row > 2:
+        clean   = line.lstrip(_BOLD).strip()
+
+        # Saltar líneas vacías completamente (no generan fila en blanco)
+        if not clean:
+            continue
+
+        # Determinar si esta línea es un título de sección:
+        # debe tener letras todas en mayúsculas (sin precios) y no tener precios.
+        this_is_title = is_section_title(clean) and not detect_price_pattern(clean)
+
+        # Agregar fila separadora SOLO antes de un título de sección
+        # y SOLO si la fila anterior no era ya otro título (evita doble espacio)
+        if this_is_title and excel_row > 2 and not prev_is_title:
             excel_row += 1
+
         r = excel_row
         desc, prices = _parse(line)
         if prices:
@@ -237,6 +251,8 @@ def build_excel(lines):
             ws.cell(row=r,column=8).value  = f'=IFERROR(_xlfn.NUMBERVALUE(_xlfn.TEXTAFTER(_xlfn.TEXTBEFORE(C{r}," ",3)," ",2)),"")'
             ws.cell(row=r,column=9).value  = f'=IFERROR((H{r}+J{r})/2,"")'
             ws.cell(row=r,column=10).value = f'=IFERROR(_xlfn.NUMBERVALUE(_xlfn.TEXTAFTER(C{r}," ",3)),"")'
+
+        prev_is_title = this_is_title
         excel_row += 1
 
     ws.column_dimensions['A'].width = 80
