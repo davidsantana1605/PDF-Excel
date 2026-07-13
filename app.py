@@ -72,25 +72,39 @@ def extract_label(line):
 # ── Merge de continuacion ─────────────────────────────────────────────────────
 
 def merge_continuation_lines(lines):
-    # Pasada 1: PREFIJOS
+    # ── Pasada 1: PREFIJOS ───────────────────────────────────────────────
+    # Una línea con dots pero SIN precios es etiqueta incompleta:
+    # va a `pending` para fusionarse con la próxima línea de precios.
     pass1, pending = [], []
     for line in lines:
         is_bold = line.startswith(_BOLD)
         plain   = line.lstrip(_BOLD)
-        if is_bold and not is_table_line(plain):
+        has_p   = detect_price_pattern(plain)
+        is_tl   = is_table_line(plain)
+
+        if is_bold and not is_tl:
             pending = []; pass1.append(line)
-        elif is_table_line(plain) or is_bold:
+        elif (is_tl or is_bold) and has_p:
             if pending:
-                if is_bold or is_section_title(plain): pending = []
+                if is_bold or is_section_title(plain):
+                    pending = []
                 else:
                     prefix = ' '.join(p.lstrip(_BOLD) for p in pending)
-                    line   = prefix + ' ' + line; pending = []
+                    line   = prefix + ' ' + line
+                    pending = []
             pass1.append(line)
+        elif is_tl and not has_p and not is_bold:
+            # Tiene dots pero NO precios → etiqueta pendiente
+            # Si ya hay algo en pending, vaciarlo antes (son etiquetas distintas)
+            if pending:
+                pass1.extend(pending)
+                pending = []
+            pending.append(line)
         else:
             pending.append(line)
     pass1.extend(pending)
 
-    # Pasada 2: SUFIJOS
+    # ── Pasada 2: SUFIJOS ────────────────────────────────────────────────
     _HAS   = re.compile(r'(\d+\.\d+\s+){1,}\d+\.\d+')
     _IS_SF = re.compile(r'^[\w,;()\-/\'" ]{1,60}$')
     MAX_W  = 6
@@ -157,39 +171,61 @@ def extract_page_lines(page, left_pct=DEFAULT_LEFT_PCT, right_pct=DEFAULT_RIGHT_
         t = ' '.join(w[1] for w in sorted(wlist, key=lambda w: w[0])).strip()
         return (_BOLD + t) if (y_key is not None and y_key in bold_ys) else t
 
-    left_lines, right_lines = [], []
+    # ── Tolerancia Y: asociar etiquetas izq. con precios der. que tengan
+    # y_key ligeramente distinto (±6 px). Esto cubre cuando "Banquet Halls"
+    # y sus precios tienen coordenadas Y que caen en buckets diferentes.
+    Y_TOL = 6
+    l_ys  = sorted(left_rows.keys())
+    r_ys  = set(right_rows.keys())
+    used  = set()
+    for ly in l_ys:
+        if ly in right_rows:
+            continue  # ya tienen el mismo bucket
+        ll_plain = ' '.join(w[1] for w in left_rows[ly])
+        if detect_price_pattern(ll_plain):
+            continue  # la izquierda ya tiene precios
+        # Buscar el right_rows más cercano dentro de tolerancia
+        best = min((ry for ry in r_ys if ry not in used and abs(ry - ly) <= Y_TOL
+                    and detect_price_pattern(' '.join(w[1] for w in right_rows[ry]))),
+                   key=lambda ry: abs(ry - ly), default=None)
+        if best is not None:
+            right_rows[ly] = right_rows.pop(best)
+            r_ys.discard(best); r_ys.add(ly)
+            used.add(ly)
+
+    # Emitir en orden Y para que etiqueta y precios queden adyacentes
+    result_lines = []
     for y_key in sorted(set(list(left_rows) + list(right_rows))):
         has_l, has_r = y_key in left_rows, y_key in right_rows
         if has_l and has_r:
-            ll, rl = make_line(left_rows[y_key], y_key), make_line(right_rows[y_key], y_key)
-            if not detect_price_pattern(ll.lstrip(_BOLD)) and not detect_price_pattern(rl.lstrip(_BOLD)):
-                ll_big = len(ll.lstrip(_BOLD).split()) >= 3
-                rl_big = len(rl.lstrip(_BOLD).split()) >= 3
-                if ll_big and rl_big and is_table_line(ll.lstrip(_BOLD)) and is_table_line(rl.lstrip(_BOLD)):
-                    left_lines.append(ll); right_lines.append(rl)
+            ll = make_line(left_rows[y_key], y_key)
+            rl = make_line(right_rows[y_key], y_key)
+            ll_plain = ll.lstrip(_BOLD)
+            rl_plain = rl.lstrip(_BOLD)
+            ll_has_p = detect_price_pattern(ll_plain)
+            rl_has_p = detect_price_pattern(rl_plain)
+
+            if not ll_has_p and rl_has_p:
+                # Etiqueta izq. + precios der. → fusionar directamente
+                bm = _BOLD if ll.startswith(_BOLD) else ''
+                result_lines.append(bm + ll_plain.rstrip() + ' ' + rl_plain)
+            elif not ll_has_p and not rl_has_p:
+                ll_big = len(ll_plain.split()) >= 3
+                rl_big = len(rl_plain.split()) >= 3
+                if ll_big and rl_big and is_table_line(ll_plain) and is_table_line(rl_plain):
+                    result_lines.append(ll); result_lines.append(rl)
                 else:
                     merged = make_line(left_rows[y_key] + right_rows[y_key], y_key)
-                    if is_table_line(merged.lstrip(_BOLD)):
-                        (right_lines if len(rl.lstrip(_BOLD).split()) >= 3 else left_lines).append(merged)
-                    else:
-                        left_lines.append(ll); right_lines.append(rl)
+                    result_lines.append(merged)
             else:
-                # Al menos un lado tiene precios.
-                # Caso clave: izquierda=etiqueta (sin precios), derecha=precios
-                # → fusionar en UNA sola línea para que _parse los empareje.
-                ll_has_p = detect_price_pattern(ll.lstrip(_BOLD))
-                rl_has_p = detect_price_pattern(rl.lstrip(_BOLD))
-                if not ll_has_p and rl_has_p:
-                    bm     = _BOLD if ll.startswith(_BOLD) else ''
-                    merged = bm + ll.lstrip(_BOLD).rstrip() + ' ' + rl.lstrip(_BOLD)
-                    left_lines.append(merged)
-                else:
-                    left_lines.append(ll)
-                    if is_table_line(rl.lstrip(_BOLD)): right_lines.append(rl)
-        elif has_l: left_lines.append(make_line(left_rows[y_key], y_key))
-        else:        right_lines.append(make_line(right_rows[y_key], y_key))
+                result_lines.append(ll)
+                if is_table_line(rl_plain): result_lines.append(rl)
+        elif has_l:
+            result_lines.append(make_line(left_rows[y_key], y_key))
+        else:
+            result_lines.append(make_line(right_rows[y_key], y_key))
 
-    return merge_continuation_lines(left_lines) + merge_continuation_lines(right_lines)
+    return merge_continuation_lines(result_lines)
 
 # ── Builder Excel ─────────────────────────────────────────────────────────────
 
