@@ -174,8 +174,18 @@ def extract_page_lines(page, left_pct=DEFAULT_LEFT_PCT, right_pct=DEFAULT_RIGHT_
                     else:
                         left_lines.append(ll); right_lines.append(rl)
             else:
-                left_lines.append(ll)
-                if is_table_line(rl.lstrip(_BOLD)): right_lines.append(rl)
+                # Al menos un lado tiene precios.
+                # Caso clave: izquierda=etiqueta (sin precios), derecha=precios
+                # → fusionar en UNA sola línea para que _parse los empareje.
+                ll_has_p = detect_price_pattern(ll.lstrip(_BOLD))
+                rl_has_p = detect_price_pattern(rl.lstrip(_BOLD))
+                if not ll_has_p and rl_has_p:
+                    bm     = _BOLD if ll.startswith(_BOLD) else ''
+                    merged = bm + ll.lstrip(_BOLD).rstrip() + ' ' + rl.lstrip(_BOLD)
+                    left_lines.append(merged)
+                else:
+                    left_lines.append(ll)
+                    if is_table_line(rl.lstrip(_BOLD)): right_lines.append(rl)
         elif has_l: left_lines.append(make_line(left_rows[y_key], y_key))
         else:        right_lines.append(make_line(right_rows[y_key], y_key))
 
@@ -206,6 +216,12 @@ def build_excel(lines):
         for tok in m.group(2).strip().split():
             try: prices.append(float(tok))
             except ValueError: pass
+        # Si la 'descripción' capturada es en realidad un número de precio
+        # (ej: línea era "15.80 20.55 26.75 34.75" y el regex tomó "15.80"
+        # como desc y el resto como precios), reintegrarlo como primer precio.
+        if prices and re.match(r'^\d+\.\d+$', desc):
+            prices.insert(0, float(desc))
+            desc = ''
         return desc, prices
 
     excel_row    = 2
